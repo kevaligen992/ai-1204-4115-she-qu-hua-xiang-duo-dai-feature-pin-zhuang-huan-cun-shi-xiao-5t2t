@@ -1,0 +1,13 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "user-profile-fallback"
+version = "1.0.0"
+description = "Community user profile multi-generation compatibility assembler, cache TTL invalidator, and static hotlist fallback engine"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+user-profile-fallback = "user_profile_fallback.cli:main"

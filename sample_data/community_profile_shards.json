@@ -1,0 +1,99 @@
+{
+  "reference_now_ts": 1733300000,
+  "baseline_cutoff_ts": 1733298000,
+  "baseline_vectors": [
+    {"user_id": "u_hist_01", "cohort_id": "tech_creators", "generation_id": "gen_v3", "issued_at": 1733290000, "embedding": [0.45, 0.39, 0.30, 0.25, 0.20, 0.14, 0.09, 0.06]},
+    {"user_id": "u_hist_02", "cohort_id": "tech_creators", "generation_id": "gen_v3", "issued_at": 1733291000, "embedding": [0.49, 0.36, 0.33, 0.22, 0.17, 0.15, 0.10, 0.04]},
+    {"user_id": "u_hist_03", "cohort_id": "tech_creators", "generation_id": "gen_v3", "issued_at": 1733292000, "embedding": [0.43, 0.41, 0.29, 0.26, 0.18, 0.12, 0.08, 0.07]},
+    {"user_id": "u_hist_04", "cohort_id": "tech_creators", "generation_id": "gen_v3", "issued_at": 1733293000, "embedding": [0.47, 0.37, 0.32, 0.23, 0.21, 0.16, 0.11, 0.05]},
+    {"user_id": "u_hist_05", "cohort_id": "indie_gaming", "generation_id": "gen_v3", "issued_at": 1733291200, "embedding": [0.14, 0.45, 0.40, 0.34, 0.23, 0.16, 0.10, 0.06]},
+    {"user_id": "u_hist_06", "cohort_id": "indie_gaming", "generation_id": "gen_v3", "issued_at": 1733292400, "embedding": [0.11, 0.42, 0.43, 0.36, 0.20, 0.14, 0.12, 0.08]},
+    {"user_id": "u_hist_07", "cohort_id": "indie_gaming", "generation_id": "gen_v3", "issued_at": 1733293600, "embedding": [0.13, 0.47, 0.38, 0.33, 0.24, 0.15, 0.09, 0.07]},
+    {"user_id": "u_hist_08", "cohort_id": "indie_gaming", "generation_id": "gen_v3", "issued_at": 1733294800, "embedding": [0.10, 0.43, 0.42, 0.37, 0.21, 0.17, 0.11, 0.06]},
+    {"user_id": "u_hist_09", "cohort_id": "film_critics", "generation_id": "gen_v3", "issued_at": 1733291500, "embedding": [0.16, 0.18, 0.48, 0.41, 0.32, 0.22, 0.13, 0.08]},
+    {"user_id": "u_hist_10", "cohort_id": "film_critics", "generation_id": "gen_v3", "issued_at": 1733292500, "embedding": [0.14, 0.21, 0.46, 0.44, 0.35, 0.20, 0.15, 0.10]},
+    {"user_id": "u_hist_11", "cohort_id": "film_critics", "generation_id": "gen_v3", "issued_at": 1733293500, "embedding": [0.17, 0.19, 0.49, 0.40, 0.31, 0.23, 0.14, 0.09]},
+    {"user_id": "u_hist_12", "cohort_id": "culinary_notes", "generation_id": "gen_v3", "issued_at": 1733291800, "embedding": [0.10, 0.15, 0.22, 0.46, 0.42, 0.35, 0.22, 0.11]},
+    {"user_id": "u_hist_13", "cohort_id": "culinary_notes", "generation_id": "gen_v3", "issued_at": 1733292800, "embedding": [0.08, 0.13, 0.20, 0.44, 0.45, 0.33, 0.24, 0.13]},
+    {"user_id": "u_hist_14", "cohort_id": "culinary_notes", "generation_id": "gen_v3", "issued_at": 1733293800, "embedding": [0.11, 0.14, 0.23, 0.47, 0.41, 0.36, 0.21, 0.12]}
+  ],
+  "shards": [
+    {
+      "shard_id": "sh_u1001_lt_v3",
+      "user_id": "u_1001",
+      "cohort_id": "tech_creators",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733296400,
+      "expires_at": 1733307200,
+      "embedding": [0.47, 0.38, 0.31, 0.25, 0.19, 0.15, 0.10, 0.06],
+      "tags": {"systems_engineering": 0.45, "ml_infra": 0.33, "open_source": 0.22}
+    },
+    {
+      "shard_id": "sh_u1001_st_v3",
+      "user_id": "u_1001",
+      "cohort_id": "tech_creators",
+      "shard_kind": "short_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733299200,
+      "expires_at": 1733301800,
+      "embedding": [0.44, 0.40, 0.30, 0.24, 0.21, 0.13, 0.09, 0.05],
+      "tags": {"ml_infra": 0.50, "dev_tooling": 0.30, "systems_engineering": 0.20}
+    },
+    {
+      "shard_id": "sh_u1002_lt_v1",
+      "user_id": "u_1002",
+      "cohort_id": "indie_gaming",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v1",
+      "issued_at": 1733295000,
+      "expires_at": 1733306000,
+      "embedding": [0.13, 0.44, 0.41, 0.35, 0.22, 0.15],
+      "tags": {"legacy_roguelike": 0.52, "pixel_gfx": 0.30, "chiptune": 0.18}
+    },
+    {
+      "shard_id": "sh_u1002_st_v2",
+      "user_id": "u_1002",
+      "cohort_id": "indie_gaming",
+      "shard_kind": "short_term",
+      "generation_id": "gen_v2",
+      "issued_at": 1733299100,
+      "expires_at": 1733301500,
+      "embedding": [0.12, 0.45, 0.39, 0.34, 0.21, 0.16, 0.11, 0.07],
+      "tags": {"roguelike_v2": 0.55, "level_craft": 0.27, "pixel_art": 0.18}
+    },
+    {
+      "shard_id": "sh_u1003_lt_v2",
+      "user_id": "u_1003",
+      "cohort_id": "film_critics",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v2",
+      "issued_at": 1733294000,
+      "expires_at": 1733305000,
+      "embedding": [0.16, 0.19, 0.47, 0.42, 0.33, 0.21, 0.14, 0.09],
+      "tags": {"cinema_lens": 0.48, "world_cinema": 0.32, "screenplay": 0.20}
+    },
+    {
+      "shard_id": "sh_u1003_st_expired",
+      "user_id": "u_1003",
+      "cohort_id": "film_critics",
+      "shard_kind": "short_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733296000,
+      "expires_at": 1733299500,
+      "embedding": [0.15, 0.20, 0.46, 0.41, 0.34, 0.22, 0.13, 0.08],
+      "tags": {"soundtrack": 0.60, "cinematography": 0.40}
+    },
+    {
+      "shard_id": "sh_u1004_lt_v3",
+      "user_id": "u_1004",
+      "cohort_id": "culinary_notes",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733297000,
+      "expires_at": 1733308000,
+      "embedding": [0.09, 0.14, 0.21, 0.46, 0.43, 0.34, 0.23, 0.12],
+      "tags": {"fermentation": 0.40, "regional_noodles": 0.35, "coffee_roast": 0.25}
+    }
+  ]
+}

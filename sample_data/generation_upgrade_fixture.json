@@ -1,0 +1,88 @@
+{
+  "generations": [
+    {
+      "generation_id": "gen_v1",
+      "version_rank": 1,
+      "vector_dim": 6,
+      "status": "legacy",
+      "description": "Legacy 6-dim interest factor space",
+      "schema_fingerprint": "v1_6d_community_2025q3"
+    },
+    {
+      "generation_id": "gen_v2",
+      "version_rank": 2,
+      "vector_dim": 8,
+      "status": "compat",
+      "description": "Expanded 8-dim dual-tower community space",
+      "schema_fingerprint": "v2_8d_community_2026q1"
+    },
+    {
+      "generation_id": "gen_v3",
+      "version_rank": 3,
+      "vector_dim": 8,
+      "status": "active",
+      "description": "Normalized 8-dim multi-interest retrieval space",
+      "schema_fingerprint": "v3_8d_community_2026q4"
+    }
+  ],
+  "projection_edges": [
+    {
+      "source_gen": "gen_v1",
+      "target_gen": "gen_v2",
+      "matrix": [
+        [1.00, 0.00, 0.00, 0.00, 0.00, 0.00],
+        [0.00, 1.00, 0.00, 0.00, 0.00, 0.00],
+        [0.00, 0.00, 1.00, 0.00, 0.00, 0.00],
+        [0.00, 0.00, 0.00, 1.00, 0.00, 0.00],
+        [0.00, 0.00, 0.00, 0.00, 1.00, 0.00],
+        [0.00, 0.00, 0.00, 0.00, 0.00, 1.00],
+        [0.05, 0.05, 0.08, 0.06, 0.04, 0.02],
+        [0.02, 0.04, 0.05, 0.03, 0.05, 0.03]
+      ],
+      "tag_aliases": {
+        "legacy_roguelike": "roguelike_v2",
+        "pixel_gfx": "pixel_art",
+        "chiptune": "game_audio"
+      }
+    },
+    {
+      "source_gen": "gen_v2",
+      "target_gen": "gen_v3",
+      "matrix": [
+        [0.98, 0.02, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00],
+        [0.00, 0.98, 0.02, 0.00, 0.00, 0.00, 0.00, 0.00],
+        [0.00, 0.00, 0.98, 0.02, 0.00, 0.00, 0.00, 0.00],
+        [0.00, 0.00, 0.00, 0.98, 0.02, 0.00, 0.00, 0.00],
+        [0.00, 0.00, 0.00, 0.00, 0.98, 0.02, 0.00, 0.00],
+        [0.00, 0.00, 0.00, 0.00, 0.00, 0.98, 0.02, 0.00],
+        [0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.98, 0.02],
+        [0.02, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.98]
+      ],
+      "tag_aliases": {
+        "roguelike_v2": "roguelike_design",
+        "cinema_lens": "cinematography"
+      }
+    }
+  ],
+  "upgrade_publish_example": {
+    "generation_id": "gen_v4",
+    "version_rank": 4,
+    "vector_dim": 8,
+    "schema_fingerprint": "v4_8d_community_2027q1",
+    "description": "Recalibrated 8-dim seasonal hot-topic aware space",
+    "source_gen": "gen_v3",
+    "matrix": [
+      [0.96, 0.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00],
+      [0.00, 0.96, 0.04, 0.00, 0.00, 0.00, 0.00, 0.00],
+      [0.00, 0.00, 0.96, 0.04, 0.00, 0.00, 0.00, 0.00],
+      [0.00, 0.00, 0.00, 0.96, 0.04, 0.00, 0.00, 0.00],
+      [0.00, 0.00, 0.00, 0.00, 0.96, 0.04, 0.00, 0.00],
+      [0.00, 0.00, 0.00, 0.00, 0.00, 0.96, 0.04, 0.00],
+      [0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.96, 0.04],
+      [0.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.96]
+    ],
+    "tag_aliases": {
+      "dev_tooling": "developer_platforms"
+    }
+  }
+}

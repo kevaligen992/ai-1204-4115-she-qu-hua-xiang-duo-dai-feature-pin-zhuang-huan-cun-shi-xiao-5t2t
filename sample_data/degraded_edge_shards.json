@@ -1,0 +1,97 @@
+{
+  "reference_now_ts": 1733300000,
+  "baseline_cutoff_ts": 1733298000,
+  "future_leak_vectors": [
+    {
+      "user_id": "u_future_spike_01",
+      "cohort_id": "tech_creators",
+      "generation_id": "gen_v3",
+      "issued_at": 1733305000,
+      "embedding": [25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0]
+    },
+    {
+      "user_id": "u_future_spike_02",
+      "cohort_id": "tech_creators",
+      "generation_id": "gen_v3",
+      "issued_at": 1733306000,
+      "embedding": [30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0]
+    }
+  ],
+  "high_offset_vectors": [
+    [10000000.01, 10000000.02, 10000000.015, 10000000.025, 10000000.018, 10000000.022, 10000000.012, 10000000.028],
+    [10000000.012, 10000000.019, 10000000.017, 10000000.023, 10000000.016, 10000000.024, 10000000.014, 10000000.026],
+    [10000000.011, 10000000.021, 10000000.016, 10000000.024, 10000000.019, 10000000.021, 10000000.013, 10000000.027]
+  ],
+  "degraded_shards": [
+    {
+      "shard_id": "sh_edge_exact_expiry",
+      "user_id": "u_edge_expiry",
+      "cohort_id": "tech_creators",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733290000,
+      "expires_at": 1733300000,
+      "embedding": [0.46, 0.37, 0.30, 0.24, 0.19, 0.14, 0.09, 0.05],
+      "tags": {"systems_engineering": 0.65, "ml_infra": 0.35}
+    },
+    {
+      "shard_id": "sh_edge_ood_spike",
+      "user_id": "u_edge_ood",
+      "cohort_id": "indie_gaming",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733297000,
+      "expires_at": 1733309000,
+      "embedding": [18.5, -14.2, 22.0, 9.8, -11.3, 15.4, -8.9, 12.1],
+      "tags": {"roguelike_design": 0.70, "pixel_art": 0.30}
+    },
+    {
+      "shard_id": "sh_edge_collapsed_zero_var",
+      "user_id": "u_edge_collapsed",
+      "cohort_id": "unknown_cohort",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733297500,
+      "expires_at": 1733309500,
+      "embedding": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
+      "tags": {"misc_feed": 1.0}
+    },
+    {
+      "shard_id": "sh_edge_short_tags",
+      "user_id": "u_pad_short",
+      "cohort_id": "tech_creators",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733297000,
+      "expires_at": 1733309000,
+      "embedding": [0.45, 0.39, 0.31, 0.24, 0.20, 0.15, 0.09, 0.05],
+      "tags": {"systems_engineering": 0.70, "ml_infra": 0.30}
+    },
+    {
+      "shard_id": "sh_edge_long_tags",
+      "user_id": "u_pad_long",
+      "cohort_id": "film_critics",
+      "shard_kind": "long_term",
+      "generation_id": "gen_v3",
+      "issued_at": 1733297000,
+      "expires_at": 1733309000,
+      "embedding": [0.16, 0.19, 0.47, 0.42, 0.33, 0.21, 0.14, 0.09],
+      "tags": {
+        "cinematography": 0.25,
+        "world_cinema": 0.22,
+        "screenplay": 0.18,
+        "soundtrack": 0.14,
+        "festival_picks": 0.11,
+        "archival_film": 0.06,
+        "film_editing": 0.04
+      }
+    }
+  ],
+  "stale_write_payload": {
+    "generation_id": "gen_v4_stale",
+    "version_rank": 4,
+    "vector_dim": 8,
+    "expected_lock_version": 0,
+    "schema_fingerprint": "v4_stale_race"
+  }
+}

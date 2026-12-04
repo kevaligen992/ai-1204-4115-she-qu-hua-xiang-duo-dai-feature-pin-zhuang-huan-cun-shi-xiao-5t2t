@@ -1,0 +1,127 @@
+{
+  "target_generation": "gen_v3",
+  "vector_dim": 8,
+  "default_cache_ttl_sec": 900,
+  "long_term_blend_weight": 0.62,
+  "short_term_blend_weight": 0.38,
+  "ood_norm_sigma": 3.5,
+  "ood_dim_z_limit": 4.5,
+  "min_variance_floor": 1e-6,
+  "max_tags_per_bundle": 6,
+  "hotlist_category_cap": 2,
+  "tier_confidence": {
+    "LIVE_PERSONA": 1.0,
+    "PARTIAL_LIVE": 0.78,
+    "COHORT_PRIOR": 0.55,
+    "STATIC_HOTLIST": 0.30
+  },
+  "alert_thresholds": {
+    "max_hotlist_fallback_ratio": 0.25,
+    "max_ood_reject_ratio": 0.15,
+    "max_cache_eviction_burst": 50
+  },
+  "cohort_priors": {
+    "tech_creators": {
+      "cohort_id": "tech_creators",
+      "generation_id": "gen_v3",
+      "embedding": [0.46, 0.38, 0.31, 0.24, 0.19, 0.14, 0.09, 0.05],
+      "tags": {
+        "systems_engineering": 0.34,
+        "ml_infra": 0.28,
+        "open_source": 0.22,
+        "dev_tooling": 0.16
+      }
+    },
+    "indie_gaming": {
+      "cohort_id": "indie_gaming",
+      "generation_id": "gen_v3",
+      "embedding": [0.12, 0.44, 0.41, 0.35, 0.22, 0.15, 0.11, 0.07],
+      "tags": {
+        "roguelike_design": 0.35,
+        "pixel_art": 0.27,
+        "game_audio": 0.21,
+        "level_craft": 0.17
+      }
+    },
+    "film_critics": {
+      "cohort_id": "film_critics",
+      "generation_id": "gen_v3",
+      "embedding": [0.15, 0.19, 0.47, 0.42, 0.33, 0.21, 0.14, 0.09],
+      "tags": {
+        "cinematography": 0.36,
+        "world_cinema": 0.29,
+        "screenplay": 0.20,
+        "soundtrack": 0.15
+      }
+    },
+    "culinary_notes": {
+      "cohort_id": "culinary_notes",
+      "generation_id": "gen_v3",
+      "embedding": [0.09, 0.14, 0.21, 0.45, 0.43, 0.34, 0.23, 0.12],
+      "tags": {
+        "fermentation": 0.33,
+        "regional_noodles": 0.29,
+        "coffee_roast": 0.22,
+        "baking_science": 0.16
+      }
+    }
+  },
+  "static_hotlist": [
+    {
+      "item_id": "hl_101",
+      "category": "tech",
+      "tag": "systems_engineering",
+      "score": 0.96,
+      "embedding": [0.44, 0.36, 0.29, 0.22, 0.18, 0.13, 0.09, 0.06]
+    },
+    {
+      "item_id": "hl_102",
+      "category": "gaming",
+      "tag": "roguelike_design",
+      "score": 0.93,
+      "embedding": [0.15, 0.42, 0.38, 0.31, 0.20, 0.15, 0.10, 0.08]
+    },
+    {
+      "item_id": "hl_103",
+      "category": "film",
+      "tag": "cinematography",
+      "score": 0.91,
+      "embedding": [0.18, 0.21, 0.45, 0.39, 0.30, 0.20, 0.13, 0.09]
+    },
+    {
+      "item_id": "hl_104",
+      "category": "food",
+      "tag": "fermentation",
+      "score": 0.89,
+      "embedding": [0.11, 0.16, 0.23, 0.43, 0.41, 0.31, 0.21, 0.11]
+    },
+    {
+      "item_id": "hl_105",
+      "category": "tech",
+      "tag": "open_source",
+      "score": 0.87,
+      "embedding": [0.41, 0.33, 0.27, 0.24, 0.19, 0.16, 0.11, 0.07]
+    },
+    {
+      "item_id": "hl_106",
+      "category": "tech",
+      "tag": "ml_infra",
+      "score": 0.85,
+      "embedding": [0.40, 0.35, 0.28, 0.21, 0.17, 0.14, 0.10, 0.08]
+    },
+    {
+      "item_id": "hl_107",
+      "category": "gaming",
+      "tag": "pixel_art",
+      "score": 0.84,
+      "embedding": [0.14, 0.39, 0.36, 0.30, 0.22, 0.17, 0.12, 0.07]
+    },
+    {
+      "item_id": "hl_108",
+      "category": "film",
+      "tag": "world_cinema",
+      "score": 0.82,
+      "embedding": [0.16, 0.20, 0.42, 0.37, 0.29, 0.21, 0.15, 0.10]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-18215}:8000"
+    environment:
+      - PROFILE_DB_PATH=/tmp/user_profile_fallback.sqlite3
+      - PROFILE_CONFIG_PATH=/app/configs/profile_tiers.json
+      - PROFILE_SAMPLE_DIR=/app/sample_data
+      - PROFILE_HOST=0.0.0.0
+      - PROFILE_PORT=8000
+    restart: unless-stopped
