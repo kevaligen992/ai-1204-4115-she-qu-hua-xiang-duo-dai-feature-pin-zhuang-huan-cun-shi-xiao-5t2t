@@ -217,7 +217,11 @@ class PersonaBundleMergerService:
                 diagnostics=diagnostics,
             )
             if not req.bypass_cache:
-                self._cache_invalidator.put_cached_bundle(
+                # Guarded commit at the assembly/cache boundary: if a generation
+                # switch landed while this batch was computing, a stale-target
+                # bundle is refused instead of being re-stamped into the new pool
+                # (M8 batch disposition owns the return-isolate/recompute ruling).
+                self._cache_invalidator.commit_bundle_if_epoch_current(
                     user_id=req.user_id,
                     bundle_payload=bundle.to_dict(),
                     now_ts=req.now_ts,

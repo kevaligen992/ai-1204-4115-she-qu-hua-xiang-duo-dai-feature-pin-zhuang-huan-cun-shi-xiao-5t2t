@@ -52,6 +52,10 @@ class DegradeTelemetryDBService:
             staleness_sec=bundle.diagnostics.staleness_sec,
             reason_code=bundle.reason_code,
         )
+        return self.record_degrade_event_record(record)
+
+    def record_degrade_event_record(self, record: DegradeEventRecord) -> DegradeEventRecord:
+        """Persist one pre-built degradation telemetry row (M8 batch ledger guards dedup)."""
         with self._store.immediate_transaction() as conn:
             conn.execute(
                 """

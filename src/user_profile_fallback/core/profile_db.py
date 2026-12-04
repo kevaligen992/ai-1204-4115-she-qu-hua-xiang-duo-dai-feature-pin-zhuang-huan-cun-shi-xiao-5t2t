@@ -178,6 +178,70 @@ CREATE TABLE IF NOT EXISTS generation_audit_log (
     event_source TEXT NOT NULL,
     notes TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS batch_disposition_orders (
+    batch_id TEXT PRIMARY KEY,
+    order_no TEXT NOT NULL,
+    issued_at INTEGER NOT NULL,
+    decision TEXT NOT NULL,
+    rule_code TEXT NOT NULL,
+    batch_generation TEXT NOT NULL,
+    batch_checksum TEXT NOT NULL,
+    batch_cache_epoch INTEGER NOT NULL,
+    active_generation TEXT NOT NULL,
+    active_checksum TEXT NOT NULL,
+    current_cache_epoch INTEGER NOT NULL,
+    generation_switched INTEGER NOT NULL,
+    idempotent_replay INTEGER NOT NULL DEFAULT 0,
+    recompute_performed INTEGER NOT NULL DEFAULT 0,
+    telemetry_events_recorded INTEGER NOT NULL DEFAULT 0,
+    order_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS batch_disposition_items (
+    item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    served_generation TEXT NOT NULL,
+    served_cache_epoch INTEGER NOT NULL,
+    bundle_digest TEXT NOT NULL,
+    basis_code TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    item_json TEXT NOT NULL,
+    UNIQUE (batch_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_batch_disposition_items_batch
+    ON batch_disposition_items (batch_id);
+
+CREATE TABLE IF NOT EXISTS batch_quarantined_bundles (
+    batch_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    generation_id TEXT NOT NULL,
+    config_checksum TEXT NOT NULL,
+    cache_epoch INTEGER NOT NULL,
+    bundle_digest TEXT NOT NULL,
+    bundle_json TEXT NOT NULL,
+    quarantine_reason TEXT NOT NULL,
+    quarantined_at INTEGER NOT NULL,
+    PRIMARY KEY (batch_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS batch_telemetry_ledger (
+    ledger_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id TEXT NOT NULL,
+    telemetry_kind TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    rule_code TEXT NOT NULL,
+    degrade_tier TEXT NOT NULL,
+    target_generation TEXT NOT NULL,
+    recorded_at INTEGER NOT NULL,
+    UNIQUE (batch_id, telemetry_kind, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_batch_telemetry_ledger_batch
+    ON batch_telemetry_ledger (batch_id);
 """
 
 

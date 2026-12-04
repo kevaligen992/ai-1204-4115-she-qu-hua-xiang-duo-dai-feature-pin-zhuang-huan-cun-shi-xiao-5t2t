@@ -11,6 +11,11 @@ import time
 from pathlib import Path
 from typing import Any, Sequence
 
+from user_profile_fallback.batch_disposition.contracts import (
+    BatchAdjudicationPolicy,
+    BatchDispositionRequest,
+)
+from user_profile_fallback.batch_disposition.service import BatchDispositionService
 from user_profile_fallback.cache_ttl_invalidator.contracts import InvalidationRule
 from user_profile_fallback.cache_ttl_invalidator.service import CacheTTLInvalidatorService
 from user_profile_fallback.core.profile_db import (
@@ -89,6 +94,27 @@ class ProfileEngineRuntime:
                 max_hotlist_fallback_ratio=float(alert_cfg.get("max_hotlist_fallback_ratio", 0.25)),
                 max_ood_reject_ratio=float(alert_cfg.get("max_ood_reject_ratio", 0.15)),
                 max_cache_eviction_burst=int(alert_cfg.get("max_cache_eviction_burst", 50)),
+            ),
+        )
+        disposition_cfg = self.config_data.get("batch_disposition") or {}
+        self.batch_disposition = BatchDispositionService(
+            store=self.store,
+            bundle_merger=self.bundle_merger,
+            cache_invalidator=self.cache_invalidator,
+            generation_map=self.generation_map,
+            telemetry_db=self.telemetry_db,
+            policy=BatchAdjudicationPolicy(
+                mode=str(disposition_cfg.get("policy_mode", "auto")),
+                burst_switch_threshold=int(disposition_cfg.get("burst_switch_threshold", 1)),
+                recompute_on_clean_switch=bool(
+                    disposition_cfg.get("recompute_on_clean_switch", True)
+                ),
+                require_latest_by_default=bool(
+                    disposition_cfg.get("require_latest_by_default", False)
+                ),
+                estimated_recompute_factor=float(
+                    disposition_cfg.get("estimated_recompute_factor", 2.0)
+                ),
             ),
         )
 
@@ -311,6 +337,187 @@ def run_degraded_scenario(db_path: str | Path, config_path: str | Path | None = 
     }
 
 
+def _identity_matrix(dim: int) -> tuple[tuple[float, ...], ...]:
+    """Build an identity projection matrix of the given dimension."""
+    return tuple(tuple(1.0 if row == col else 0.0 for col in range(dim)) for row in range(dim))
+
+
+def run_batch_disposition_scenario(db_path: str | Path, config_path: str | Path | None = None) -> dict[str, Any]:
+    """Exercise the M8 concurrent-upgrade batch disposition boundary end to end.
+
+    Timeline (deterministic fixture clock ref_now=1733300000):
+
+    * Batches B1/B2 both finish computing on gen_v3 while gen_v3 is active.
+    * gen_v4 goes live (single clean switch) -> B1 is adjudicated
+      ``discard_and_recompute`` and repopulates the gen_v4 pool; a same-batch
+      retry replays the order without duplicate telemetry.
+    * gen_v5 immediately follows (连发, two switches across B2's window) -> B2
+      is adjudicated ``return_and_isolate``: its gen_v3 results are returned and
+      quarantined, never written into the gen_v5 cache pool.
+    """
+    runtime = ProfileEngineRuntime(db_path=db_path, config_path=config_path)
+    boot = runtime.bootstrap_defaults(include_degraded_fixture=False)
+    ref_now = int(boot["reference_now_ts"])
+    sample_dir = runtime.sample_dir
+    up = read_json_file(sample_dir / "generation_upgrade_fixture.json")["upgrade_publish_example"]
+
+    cohort_hints = {
+        "u_1001": "tech_creators",
+        "u_1002": "indie_gaming",
+        "u_1003": "film_critics",
+        "u_1004": "culinary_notes",
+    }
+    b1_users = ["u_1001", "u_1002", "u_1003", "u_1004"]
+    b2_users = ["u_1001", "u_1003"]
+    batch_b1 = "BATCH-RACE-0001"
+    batch_b2 = "BATCH-RACE-0002"
+
+    # Both batches are fully computed under gen_v3 BEFORE the upgrade instant.
+    gen3_b1 = runtime.bundle_merger.assemble_batch(
+        [UserBundleRequest(user_id=uid, now_ts=ref_now, cohort_hint=cohort_hints[uid]) for uid in b1_users]
+    )
+    gen3_b2 = runtime.bundle_merger.assemble_batch(
+        [UserBundleRequest(user_id=uid, now_ts=ref_now, cohort_hint=cohort_hints[uid]) for uid in b2_users]
+    )
+    assert gen3_b1.active_generation == "gen_v3" and gen3_b1.cache_epoch == 1
+    assert gen3_b2.active_generation == "gen_v3" and gen3_b2.cache_epoch == 1
+
+    # gen_v4 published: optimistic lock 1 -> 2, cache epoch 1 -> 2, gen3 warm entries evicted.
+    runtime.publish_and_evict(
+        GenerationPublishRequest(
+            generation_id=str(up["generation_id"]),
+            version_rank=int(up["version_rank"]),
+            vector_dim=int(up["vector_dim"]),
+            schema_fingerprint=str(up["schema_fingerprint"]),
+            expected_lock_version=1,
+            description=str(up.get("description", "")),
+            source_gen=str(up["source_gen"]),
+            matrix=tuple(tuple(float(v) for v in row) for row in up["matrix"]),
+            tag_aliases={str(k): str(v) for k, v in (up.get("tag_aliases") or {}).items()},
+            published_at=ref_now + 20,
+        ),
+        now_ts=ref_now + 20,
+    )
+
+    # B1 caught at one clean switch -> system rules discard-and-recompute on gen_v4.
+    request_b1 = BatchDispositionRequest(
+        batch_id=batch_b1,
+        user_ids=tuple(b1_users),
+        now_ts=ref_now + 25,
+        cohort_hints=cohort_hints,
+        computed_batch=gen3_b1,
+        batch_started_at=ref_now,
+        source="cli_batch_disposition_demo",
+    )
+    order_b1 = runtime.batch_disposition.dispose_batch(request_b1)
+    # Same batch number retry must replay the issued order with no new telemetry.
+    retry_b1 = runtime.batch_disposition.dispose_batch(request_b1)
+
+    # gen_v5 published immediately afterwards (consecutive release / 连发): lock 2 -> 3, epoch 2 -> 3.
+    runtime.publish_and_evict(
+        GenerationPublishRequest(
+            generation_id="gen_v5",
+            version_rank=5,
+            vector_dim=8,
+            schema_fingerprint="v5_8d_batch_disposition_demo",
+            expected_lock_version=2,
+            description="Consecutive release for batch disposition burst demonstration",
+            source_gen="gen_v4",
+            matrix=_identity_matrix(8),
+            tag_aliases={},
+            published_at=ref_now + 30,
+        ),
+        now_ts=ref_now + 30,
+    )
+
+    # B2 stayed in flight across BOTH switches -> burst rule -> return gen_v3 and isolate.
+    request_b2 = BatchDispositionRequest(
+        batch_id=batch_b2,
+        user_ids=tuple(b2_users),
+        now_ts=ref_now + 40,
+        cohort_hints=cohort_hints,
+        computed_batch=gen3_b2,
+        batch_started_at=ref_now,
+        source="cli_batch_disposition_demo",
+    )
+    order_b2 = runtime.batch_disposition.dispose_batch(request_b2)
+
+    # Post-disposition read through the normal assembly entry: active pool is gen_v5 algebra.
+    post_assembly = runtime.bundle_merger.assemble_single(
+        UserBundleRequest(user_id="u_1001", now_ts=ref_now + 45, cohort_hint="tech_creators")
+    )
+
+    pool_rows = runtime.store.query_all(
+        """
+        SELECT generation_id, cache_epoch, status, COUNT(*) AS entry_count
+        FROM profile_cache_entries
+        GROUP BY generation_id, cache_epoch, status
+        ORDER BY generation_id, cache_epoch, status
+        """
+    )
+    active_old_gen_rows = runtime.store.query_all(
+        "SELECT COUNT(*) AS c FROM profile_cache_entries WHERE status = 'active' AND generation_id != ?",
+        ("gen_v5",),
+    )
+    ledger_b1 = runtime.batch_disposition.count_telemetry_ledger(batch_b1)
+    ledger_b2 = runtime.batch_disposition.count_telemetry_ledger(batch_b2)
+    degrade_like_b1 = runtime.store.query_one(
+        "SELECT COUNT(*) AS c FROM degrade_events WHERE reason_code LIKE ?",
+        (f"%{batch_b1}%",),
+    )
+    degrade_like_b2 = runtime.store.query_one(
+        "SELECT COUNT(*) AS c FROM degrade_events WHERE reason_code LIKE ?",
+        (f"%{batch_b2}%",),
+    )
+
+    return {
+        "scenario": "batch_disposition_race",
+        "bootstrap": boot,
+        "timeline": {
+            "ref_now_ts": ref_now,
+            "gen3_batch_computed_at": ref_now,
+            "gen4_published_at": ref_now + 20,
+            "b1_disposed_at": ref_now + 25,
+            "gen5_published_at": ref_now + 30,
+            "b2_disposed_at": ref_now + 40,
+            "post_check_at": ref_now + 45,
+        },
+        "disposition_orders": [order_b1.to_dict(), order_b2.to_dict()],
+        "retry_same_batch_id": {
+            "batch_id": batch_b1,
+            "idempotent_replay": retry_b1.idempotent_replay,
+            "decision": retry_b1.decision.value,
+            "telemetry_events_recorded": retry_b1.telemetry_events_recorded,
+            "summary": retry_b1.summary(),
+        },
+        "cache_pool_after": [
+            {
+                "generation_id": row["generation_id"],
+                "cache_epoch": int(row["cache_epoch"]),
+                "status": row["status"],
+                "entry_count": int(row["entry_count"]),
+            }
+            for row in pool_rows
+        ],
+        "active_non_gen5_entries": int(active_old_gen_rows[0]["c"]) if active_old_gen_rows else 0,
+        "quarantine": {
+            batch_b2: runtime.batch_disposition.count_quarantined(batch_b2),
+            batch_b1: runtime.batch_disposition.count_quarantined(batch_b1),
+        },
+        "telemetry_dedup": {
+            batch_b1: {"ledger_markers": ledger_b1, "degrade_events_with_batch_id": int(degrade_like_b1["c"])},
+            batch_b2: {"ledger_markers": ledger_b2, "degrade_events_with_batch_id": int(degrade_like_b2["c"])},
+        },
+        "post_burst_normal_assembly": {
+            "user_id": post_assembly.user_id,
+            "target_generation": post_assembly.target_generation,
+            "cache_epoch": post_assembly.diagnostics.cache_epoch,
+            "cache_hit": post_assembly.diagnostics.cache_hit,
+            "degrade_tier": post_assembly.degrade_tier.value,
+        },
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create CLI argument parser with all operational subcommands."""
     parser = argparse.ArgumentParser(
@@ -323,6 +530,31 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("demo", help="Run normal multi-generation assembly and upgrade demo")
     subparsers.add_parser("degraded", help="Run degraded edge-case and fallback verification")
+    subparsers.add_parser(
+        "batch-disposition",
+        help="Run the concurrent generation-upgrade batch disposition race scenario",
+    )
+
+    disp = subparsers.add_parser(
+        "dispose-batch",
+        help="Adjudicate one batch number at the generation-switch boundary and emit a disposition order",
+    )
+    disp.add_argument("--batch-id", required=True, help="Idempotent batch number")
+    disp.add_argument("--users", nargs="+", required=True)
+    disp.add_argument("--now-ts", type=int, default=1733300000)
+    disp.add_argument("--cohort-hint", default="unknown_cohort")
+    disp.add_argument(
+        "--decision",
+        choices=["auto", "commit_current", "return_and_isolate", "discard_and_recompute"],
+        default="auto",
+        help="Explicit adjudication hint (default: system policy adjudicates)",
+    )
+    disp.add_argument("--require-latest", action="store_true", help="Signal a latest-generation freshness requirement")
+    disp.add_argument("--release-burst", action="store_true", help="Signal consecutive release (连发) churn")
+    disp.add_argument("--switches-during-batch", type=int, default=None, help="Observed generation switches in the batch window")
+
+    order_get = subparsers.add_parser("batch-order", help="Fetch a persisted batch disposition order by batch id")
+    order_get.add_argument("--batch-id", required=True)
 
     pub = subparsers.add_parser("publish-gen", help="Publish a new active feature generation")
     pub.add_argument("--generation-id", required=True)
@@ -356,7 +588,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     temp_ctx = None
     if args.db:
         db_path = Path(args.db)
-    elif args.command in ("demo", "degraded"):
+    elif args.command in ("demo", "degraded", "batch-disposition"):
         temp_ctx = tempfile.TemporaryDirectory(prefix="upf_cli_")
         db_path = Path(temp_ctx.name) / "profile_fallback.sqlite3"
     else:
@@ -367,6 +599,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             output = run_demo_scenario(db_path=db_path, config_path=config_path)
         elif args.command == "degraded":
             output = run_degraded_scenario(db_path=db_path, config_path=config_path)
+        elif args.command == "batch-disposition":
+            output = run_batch_disposition_scenario(db_path=db_path, config_path=config_path)
         else:
             runtime = ProfileEngineRuntime(db_path=db_path, config_path=config_path)
             try:
@@ -408,6 +642,27 @@ def main(argv: Sequence[str] | None = None) -> int:
                 batch = runtime.bundle_merger.assemble_batch(reqs)
                 runtime.telemetry_db.record_batch_assemblies(batch.bundles, recorded_at=args.now_ts)
                 output = batch.to_dict()
+            elif args.command == "dispose-batch":
+                decision_hint = None if args.decision == "auto" else args.decision
+                disposition_request = BatchDispositionRequest(
+                    batch_id=args.batch_id,
+                    user_ids=tuple(args.users),
+                    now_ts=args.now_ts,
+                    cohort_hints={uid: args.cohort_hint for uid in args.users},
+                    decision_hint=decision_hint,
+                    require_latest=args.require_latest or None,
+                    release_burst=args.release_burst or None,
+                    switches_during_batch=args.switches_during_batch,
+                    source="cli_dispose_batch",
+                )
+                output = runtime.batch_disposition.dispose_batch(disposition_request).to_dict()
+            elif args.command == "batch-order":
+                order = runtime.batch_disposition.get_order(args.batch_id)
+                output = (
+                    order.to_dict()
+                    if order is not None
+                    else {"found": False, "batch_id": args.batch_id}
+                )
             elif args.command == "telemetry":
                 output = {
                     "rollup": runtime.telemetry_db.build_rollup().to_dict(),

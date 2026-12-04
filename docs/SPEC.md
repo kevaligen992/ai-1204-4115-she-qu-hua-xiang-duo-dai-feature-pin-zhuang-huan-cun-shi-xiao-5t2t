@@ -25,6 +25,31 @@
 - `bundle_digest`: 面向下游检索/召回的一致性摘要。
 - `diagnostics`: 包含缓存命中状态、缓存纪元、过期分片数、OOD 隔离数、陈旧秒数、跨代投影路径以及批处理 padding 宽度。
 
+### 1.3 批次处置单 `BatchDispositionOrder`（M8）
+
+并发升代瞬间，一个按旧世代计算完成的批次在拼装/缓存提交边界由 M8 统一裁定，产出批次处置单：
+
+- `batch_id` (str): 批次号，幂等键；同一批次号重试回放原单。
+- `order_no` (str): 由批次号派生的 `BD-<16位摘要>` 处置单号。
+- `batch_generation` / `batch_checksum` / `batch_cache_epoch`: 本批所有人共用的计算世代、世代校验和与缓存代数（取自批次响应 `BatchAssemblyResponse` 头）。
+- `active_generation` / `active_checksum` / `current_cache_epoch`: 处置时刻的活跃世代与缓存代数。
+- `generation_switched` (bool): 批次代数与处置时刻代数是否不一致。
+- `decision` (`commit_current` | `return_and_isolate` | `discard_and_recompute`): 系统裁定，整批唯一，不逐户分歧。
+- `rule_code` / `basis` / `basis_codes`: 裁定规则码（R0–R6）、中文依据文本与机器可读依据码。
+- `signals`: 裁定信号快照（窗口内升代次数、是否连发、是否要求最新、批次大小、年龄、重算成本因子等）。
+- `recompute_performed` / `recompute_attempts` / `estimated_extra_compute_factor`: 重算执行情况与成本记载（默认因子 2.0，对应「耗时翻倍」）。
+- `households: list[HouseholdDispositionItem]`，每户一行：
+  - `user_id`；
+  - `destination` (`active_cache_delivered` | `legacy_returned_quarantined` | `recomputed_active_delivered`): 去向；
+  - `outcome` (`delivered_current` | `delivered_stale_legacy` | `voided_and_replaced`): 结果状态；
+  - `served_generation` / `served_checksum` / `served_cache_epoch` / `bundle_digest` / `degrade_tier` / `reason_code` / `bundle`: 实际交付结果（完整 bundle JSON）；
+  - `quarantined` / `quarantine_ref`: 是否进入旧代隔离区及隔离引用；
+  - `cache_key`: 写入当前新池时的版本化缓存键（隔离分支为空）；
+  - `voided_generation` / `voided_checksum` / `voided_digest`: 作废旧结果的审计摘要（重算分支）；
+  - `basis_code` / `basis_detail`: 该户的裁定依据（批次规则码 + 共用世代 + 档位 + 摘要等事实）；
+  - `telemetry_recorded`: 该户降级遥测是否已按批次号幂等落账。
+- `idempotent_replay`: 本次返回是否为同批次号重试的原单回放。
+
 ## 2. SQLite WAL 表结构
 
 所有状态持久化于单一 SQLite WAL 数据库（`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`）：
@@ -39,6 +64,10 @@
 8. `vector_cohort_baselines`: 按 `(cohort_id, generation_id)` 持久化的因果 Welford 基线统计。
 9. `degrade_events`: 每次画像拼装的降级档位、缓存命中、OOD 标记与陈旧度流水。
 10. `generation_audit_log`: 世代发布与缓存驱逐的校验和审计轨迹。
+11. `batch_disposition_orders`: 批次处置单主表，`batch_id` 主键，冗余裁定/代数字段与完整 `order_json`（M8）。
+12. `batch_disposition_items`: 处置单逐户行（去向、结果摘要、依据、完整 `item_json`），`UNIQUE(batch_id, user_id)`（M8）。
+13. `batch_quarantined_bundles`: 退回旧代并隔离的批次结果，主键 `(batch_id, user_id)`，与 `profile_cache_entries` 活跃池物理分离（M8）。
+14. `batch_telemetry_ledger`: 批次降级遥测幂等台账，`UNIQUE(batch_id, telemetry_kind, user_id)`，保证同批次号重试不重复记遥测（M8）。
 
 ## 3. 跨模块状态传播链
 
@@ -46,6 +75,7 @@
 2. 紧接着触发 `M3 cache_ttl_invalidator.evict_on_generation_switch()` → 递增 `cache_epoch` 并把旧世代/旧校验和下的活跃缓存置为 `evicted`，写入 `cache_eviction_log`。
 3. 后续 `POST /api/profile/assemble` 穿透旧缓存，由 `M1` 校验半开 TTL、`M2` 沿最短路径投影、`M4` 用因果 Welford 基线拦截 OOD、`M5` 执行三级降级路由、`M6` 以掩码批拼装输出新世代特征包并回填新纪元缓存。
 4. `M7 degrade_telemetry_db` 汇总上述事件与驱逐审计，在 `GET /api/telemetry` 输出降级分布、P95 陈旧度、校验和历史及超限告警。
+5. 并发升代瞬间仍在计算的批次进入 `M8 batch_disposition`（`POST /api/batches/dispose` 或 CLI `dispose-batch`）：以批次响应头锁定全批共用的 `(generation, checksum, cache_epoch)`，与处置时刻活跃代数比对；纯函数裁定器按「无漂移 → 提交；连发超阈值 → 退回隔离；干净单次升代 → 作废重算；显式提示/时效要求/策略」输出 R0–R6  ruling。提交路径经 M3 `commit_bundle_if_epoch_current` 世代守卫，旧代 payload 一律拒写；隔离分支写入 `batch_quarantined_bundles`；重算分支经 M6 按新代整批重算并守卫入池。处置单与逐户行持久化，降级遥测经 `batch_telemetry_ledger` 按 `(batch_id, kind, user)` 幂等写入 `degrade_events`；同 `batch_id` 重试直接回放原单。
 
 ## 4. 配置文件与样例数据
 

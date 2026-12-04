@@ -20,6 +20,13 @@
     "max_ood_reject_ratio": 0.15,
     "max_cache_eviction_burst": 50
   },
+  "batch_disposition": {
+    "policy_mode": "auto",
+    "burst_switch_threshold": 1,
+    "recompute_on_clean_switch": true,
+    "require_latest_by_default": false,
+    "estimated_recompute_factor": 2.0
+  },
   "cohort_priors": {
     "tech_creators": {
       "cohort_id": "tech_creators",

@@ -122,6 +122,64 @@ class CacheTTLInvalidatorService:
     ) -> CacheEntryMeta:
         """Write an assembled profile bundle stamped with current generation, checksum, and epoch."""
         epoch_state = self.sync_epoch_with_upstream(now_ts=now_ts)
+        return self._put_cached_bundle_locked(
+            user_id=user_id,
+            bundle_payload=bundle_payload,
+            now_ts=now_ts,
+            ttl_sec=ttl_sec,
+            epoch_state=epoch_state,
+        )
+
+    def commit_bundle_if_epoch_current(
+        self,
+        user_id: str,
+        bundle_payload: dict[str, Any],
+        now_ts: int,
+        ttl_sec: int | None = None,
+    ) -> CacheEntryMeta:
+        """Guard the cache commit boundary for in-flight batch disposition.
+
+        A bundle whose own ``target_generation`` stamp differs from the live
+        cache epoch's active generation is refused with
+        :class:`CacheEpochMismatchError` *before* any write, so an old-generation
+        batch result can never be written into or overwrite the new-generation
+        cache pool (the hard invariant behind batch return-and-isolate).
+        """
+        epoch_state = self.sync_epoch_with_upstream(now_ts=now_ts)
+        stamped_generation = str(bundle_payload.get("target_generation") or "").strip()
+        if stamped_generation and stamped_generation != epoch_state.active_generation:
+            raise CacheEpochMismatchError(
+                f"Refuse cache commit for user={user_id}: bundle target_generation="
+                f"{stamped_generation!r} does not match active cache algebra "
+                f"generation={epoch_state.active_generation!r} epoch={epoch_state.cache_epoch} "
+                f"checksum={epoch_state.config_checksum}"
+            )
+        stamped_checksum = str(bundle_payload.get("generation_checksum") or "").strip()
+        active_gen_state = self._generation_service.get_active_state()
+        if stamped_checksum and stamped_checksum != active_gen_state.active_checksum:
+            raise CacheEpochMismatchError(
+                f"Refuse cache commit for user={user_id}: bundle generation_checksum="
+                f"{stamped_checksum!r} does not match active generation checksum "
+                f"{active_gen_state.active_checksum!r} (generation={active_gen_state.active_generation}, "
+                f"epoch={epoch_state.cache_epoch})"
+            )
+        return self._put_cached_bundle_locked(
+            user_id=user_id,
+            bundle_payload=bundle_payload,
+            now_ts=now_ts,
+            ttl_sec=ttl_sec,
+            epoch_state=epoch_state,
+        )
+
+    def _put_cached_bundle_locked(
+        self,
+        user_id: str,
+        bundle_payload: dict[str, Any],
+        now_ts: int,
+        ttl_sec: int | None,
+        epoch_state: CacheEpochState,
+    ) -> CacheEntryMeta:
+        """Internal upsert using an already-resolved epoch state."""
         ttl = self._default_ttl_sec if ttl_sec is None else max(1, int(ttl_sec))
         expires_at = int(now_ts) + ttl
         cache_key = build_versioned_cache_key(

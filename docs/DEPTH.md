@@ -16,6 +16,7 @@
 | M5 | `hotlist_fallback_tier` | 三级降级路由状态机（实时画像 → 群体先验 → 多样性静态热榜） | `src/user_profile_fallback/hotlist_fallback_tier/contracts.py` `src/user_profile_fallback/hotlist_fallback_tier/tier_cascade_router.py` `src/user_profile_fallback/hotlist_fallback_tier/service.py` | `tests/test_hotlist_fallback_tier.py` |
 | M6 | `persona_bundle_merger` | 跨分片画像特征包拼装与动态标签 Padding 掩码批单一致保障 | `src/user_profile_fallback/persona_bundle_merger/contracts.py` `src/user_profile_fallback/persona_bundle_merger/masked_bundle_composer.py` `src/user_profile_fallback/persona_bundle_merger/service.py` | `tests/test_persona_bundle_merger.py` |
 | M7 | `degrade_telemetry_db` | 降级档位、缓存驱逐与活跃世代校验和遥测审计库 | `src/user_profile_fallback/degrade_telemetry_db/contracts.py` `src/user_profile_fallback/degrade_telemetry_db/telemetry_aggregator.py` `src/user_profile_fallback/degrade_telemetry_db/service.py` | `tests/test_degrade_telemetry_db.py` |
+| M8 | `batch_disposition` | 并发升代在途批次的系统裁定（退回旧代隔离 / 整批作废重算）、批次处置单、旧代隔离区与批次号幂等降级遥测 | `src/user_profile_fallback/batch_disposition/contracts.py` `src/user_profile_fallback/batch_disposition/adjudicator.py` `src/user_profile_fallback/batch_disposition/service.py` | `tests/test_batch_disposition.py` |
 
 ## 深度登记表
 
@@ -28,6 +29,9 @@
 | TRAP-44 | OOD 与损坏向量拦截：检出 NaN/Inf、维度不匹配、常数零方差、L2 范数突刺及逐维 Z-Score 异常并自动隔离降级 | `src/user_profile_fallback/stale_vector_detector/welford_ood_guard.py:148` | `tests/test_stale_vector_detector.py::TestStaleVectorDetector::test_trap44_rejects_ood_norm_and_zscore_corrupted_embedding` |
 | TRAP-53 | 动态标签 Padding 批单一致：显式布尔掩码排除 `<PAD>` 槽位对标签归一、熵调制与向量融合的影响，批处理与单用户结果一致 | `src/user_profile_fallback/persona_bundle_merger/masked_bundle_composer.py:90` | `tests/test_persona_bundle_merger.py::TestPersonaBundleMerger::test_trap53_padded_batch_equals_single_user_assembly_exactly` |
 | TRAP-54 | 上游世代与策略配置哈希漂移即时失效：缓存键绑定 `(user_id, generation_id, config_checksum, cache_epoch)`，切代或改策略后在 TTL 到期前立刻驱逐旧缓存 | `src/user_profile_fallback/cache_ttl_invalidator/epoch_evictor.py:36` | `tests/test_cache_ttl_invalidator.py::TestCacheTTLInvalidator::test_trap54_generation_switch_evicts_warm_cache_before_ttl_expiry` |
+| TRAP-61a | 并发升代竞态批次处置：三代批次刚算完而四代已上线，系统按信号裁定「整批作废按四代重算」，旧代结果仅作废留痕、经世代守卫拒写新池，处置单逐户写明去向/结果/依据且全批共用同一世代与缓存代数 | `src/user_profile_fallback/batch_disposition/adjudicator.py:67` | `tests/test_batch_disposition.py::TestBatchDispositionServiceRace::test_trap61_clean_switch_adjudicates_discard_and_recompute_order` |
+| TRAP-61b | 连发升代成本放大防护：批次窗口内 ≥2 次升代时裁定「退回旧代并隔离」，旧代 bundle 入 `batch_quarantined_bundles` 隔离区，绝不写入/覆盖 `profile_cache_entries` 新代池，本批停在旧画像 | `src/user_profile_fallback/batch_disposition/service.py:222` | `tests/test_batch_disposition.py::TestBatchDispositionServiceRace::test_trap61_release_burst_adjudicates_return_and_isolate` |
+| TRAP-61c | 同一批次号重试幂等：`batch_disposition_orders.batch_id` 主键回放原单，`batch_telemetry_ledger` 以 `(batch_id, telemetry_kind, user_id)` 唯一，重试不重算、不写缓存、不重复记降级遥测 | `src/user_profile_fallback/batch_disposition/service.py:124` | `tests/test_batch_disposition.py::TestBatchDispositionServiceRace::test_trap61_same_batch_id_retry_replays_without_duplicate_telemetry` |
 
 ## 模块依赖图（严格无环 DAG）
 
@@ -38,3 +42,4 @@
 - `M5 hotlist_fallback_tier` → `{M1, M4}`
 - `M6 persona_bundle_merger` → `{M1, M2, M3, M4, M5}`
 - `M7 degrade_telemetry_db` → `{M2, M3, M5, M6}`
+- `M8 batch_disposition` → `{M2, M3, M6, M7}`（运行时由 `ProfileEngineRuntime` 装配到共享 SQLite WAL；M8 经 M3 世代守卫提交、经 M6 整批重算、经 M7 落降级遥测）

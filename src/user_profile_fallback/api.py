@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from user_profile_fallback.batch_disposition.contracts import BatchDispositionRequest
+from user_profile_fallback.batch_disposition.service import batch_response_from_dict
 from user_profile_fallback.cache_ttl_invalidator.contracts import InvalidationRule
 from user_profile_fallback.cli import ProfileEngineRuntime
 from user_profile_fallback.core.profile_db import (
@@ -26,6 +28,8 @@ ROUTE_CATALOG = (
     {"method": "GET", "path": "/healthz", "summary": "Service liveness and active generation state"},
     {"method": "GET", "path": "/routes", "summary": "List available JSON API endpoints"},
     {"method": "POST", "path": "/api/profile/assemble", "summary": "Assemble single or batch user profile bundles"},
+    {"method": "POST", "path": "/api/batches/dispose", "summary": "Adjudicate an in-flight batch across a generation switch and issue a disposition order"},
+    {"method": "GET", "path": "/api/batches/{batch_id}", "summary": "Fetch a persisted batch disposition order (retry-safe)"},
     {"method": "POST", "path": "/api/generations/publish", "summary": "Publish generation with optimistic lock and evict cache"},
     {"method": "POST", "path": "/api/cache/evict", "summary": "Evict cached profile bundles by rule or epoch bump"},
     {"method": "GET", "path": "/api/telemetry", "summary": "Read aggregated degradation, cache eviction, and checksum telemetry"},
@@ -117,6 +121,19 @@ class ProfileAPIHandler(BaseHTTPRequestHandler):
             )
             return
 
+        if path.startswith("/api/batches/"):
+            batch_id = path[len("/api/batches/") :].strip("/")
+            order = runtime.batch_disposition.get_order(batch_id) if batch_id else None
+            if order is None:
+                self._send_json(
+                    HTTPStatus.NOT_FOUND,
+                    {"error": f"Batch disposition order not found: {batch_id}",
+                     "code": "batch_disposition_not_found"},
+                )
+            else:
+                self._send_json(HTTPStatus.OK, order.to_dict())
+            return
+
         self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown route: {path}"})
 
     def do_POST(self) -> None:
@@ -133,6 +150,9 @@ class ProfileAPIHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/profile/assemble":
                 self._handle_assemble(runtime, body)
+                return
+            if path == "/api/batches/dispose":
+                self._handle_batch_dispose(runtime, body)
                 return
             if path == "/api/generations/publish":
                 self._handle_publish_generation(runtime, body)
@@ -173,6 +193,49 @@ class ProfileAPIHandler(BaseHTTPRequestHandler):
         batch = runtime.bundle_merger.assemble_batch(requests)
         runtime.telemetry_db.record_batch_assemblies(batch.bundles, recorded_at=now_ts)
         self._send_json(HTTPStatus.OK, batch.to_dict())
+
+    def _handle_batch_dispose(self, runtime: ProfileEngineRuntime, body: dict[str, Any]) -> None:
+        """Adjudicate an in-flight batch and return its batch disposition order (批次处置单)."""
+        batch_id = str(body.get("batch_id", "")).strip()
+        if not batch_id:
+            raise ValueError("Missing required 'batch_id'")
+        if "user_ids" in body:
+            user_ids = tuple(str(uid) for uid in body["user_ids"])
+        elif "user_id" in body:
+            user_ids = (str(body["user_id"]),)
+        else:
+            user_ids = ()
+        cohort_hints = {str(k): str(v) for k, v in (body.get("cohort_hints") or {}).items()}
+        default_hint = str(body.get("cohort_hint", "unknown_cohort"))
+        if default_hint != "unknown_cohort":
+            for uid in user_ids:
+                cohort_hints.setdefault(uid, default_hint)
+
+        computed_raw = body.get("computed_batch")
+        computed_batch = batch_response_from_dict(computed_raw) if isinstance(computed_raw, dict) else None
+
+        decision_hint = body.get("decision") or body.get("decision_hint")
+        if decision_hint is not None:
+            decision_hint = str(decision_hint)
+        require_latest = body.get("require_latest")
+        release_burst = body.get("release_burst")
+        switches = body.get("switches_during_batch")
+        request = BatchDispositionRequest(
+            batch_id=batch_id,
+            user_ids=user_ids,
+            now_ts=int(body.get("now_ts", 1733300000)),
+            cohort_hints=cohort_hints,
+            computed_batch=computed_batch,
+            batch_started_at=(int(body["batch_started_at"]) if body.get("batch_started_at") is not None else None),
+            decision_hint=decision_hint,
+            require_latest=(bool(require_latest) if require_latest is not None else None),
+            release_burst=(bool(release_burst) if release_burst is not None else None),
+            switches_during_batch=(int(switches) if switches is not None else None),
+            record_telemetry=bool(body.get("record_telemetry", True)),
+            source="http_api",
+        )
+        order = runtime.batch_disposition.dispose_batch(request)
+        self._send_json(HTTPStatus.OK, order.to_dict())
 
     def _handle_publish_generation(self, runtime: ProfileEngineRuntime, body: dict[str, Any]) -> None:
         raw_matrix = body.get("matrix") or []
